@@ -1,0 +1,20 @@
+# Bỏ qua các thư mục build và file tạm của Cargo
+/target
+**/*.rs.bk
+
+# File cấu hình cá nhân (được tạo trong %APPDATA%\QuickRes)
+/settings.json
+
+# IDE / OS
+.vscode/
+.idea/
+*.suo
+*.user
+Thumbs.db
+desktop.ini
+
+# Log và ảnh chụp tạm
+*.log
+
+# Công cụ bên thứ ba của bản cũ, tải từ https://www.nirsoft.net/utils/nircmd.html
+legacy/nircmd.exe

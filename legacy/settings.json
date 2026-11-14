@@ -1,0 +1,27 @@
+﻿{
+    "1440 1080 32":  {
+                         "Modifier":  "Ctrl+Alt",
+                         "Key":  "S",
+                         "Name":  "1440 x 1080"
+                     },
+    "1280 960 32":  {
+                        "Modifier":  "Ctrl+Alt",
+                        "Key":  "None",
+                        "Name":  "1280 x 960"
+                    },
+    "1080 1080 32":  {
+                         "Modifier":  "Ctrl+Alt",
+                         "Key":  "None",
+                         "Name":  "1080 x 1080"
+                     },
+    "1024 1024 32":  {
+                         "Modifier":  "Ctrl+Alt",
+                         "Key":  "None",
+                         "Name":  "1024 x 1024"
+                     },
+    "1920 1080 32":  {
+                         "Modifier":  "Ctrl+Alt",
+                         "Key":  "A",
+                         "Name":  "1920 x 1080 (Full HD)"
+                     }
+}
