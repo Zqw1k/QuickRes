@@ -18,16 +18,14 @@ pub const MAX_PRESETS: usize = 16;
 /// Bits per pixel used by the built in presets.
 const DEFAULT_BITS: u32 = 32;
 
-/// Notify the shell whether a pop up should be suppressed.
+/// Tooltip shown when the pointer rests on the tray icon.
 pub const TRAY_TOOLTIP: &str = "QuickRes - display resolution switcher";
 
-/// A named resolution the user can switch to.
+/// A resolution the user can switch to.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Preset {
     /// Stable identifier, also used inside tray menu ids.
     pub id: u32,
-    /// Friendly name shown in the UI and the tray menu.
-    pub name: String,
     pub width: u32,
     pub height: u32,
     /// Bits per pixel as reported by `EnumDisplaySettingsW`.
@@ -39,7 +37,7 @@ pub struct Preset {
 }
 
 impl Preset {
-    /// `"1920 x 1080"` - used in menus and status messages.
+    /// `"1920 x 1080"` - the label used in the UI, menus and status messages.
     pub fn size_label(&self) -> String {
         format!("{} x {}", self.width, self.height)
     }
@@ -61,9 +59,9 @@ impl Preset {
     /// Name shown in the tray menu, with the shortcut when there is one.
     pub fn menu_label(&self) -> String {
         if self.has_hotkey() {
-            format!("{}  ({})", self.name, self.shortcut_label())
+            format!("{}  ({})", self.size_label(), self.shortcut_label())
         } else {
-            self.name.clone()
+            self.size_label()
         }
     }
 }
@@ -91,32 +89,27 @@ impl Default for Settings {
             presets: default_presets(),
             monitor_device: "Integrated Monitor".to_owned(),
             start_with_windows: false,
-            start_minimized: true,
+            // Shown on the first run, so a fresh install does not look broken.
+            start_minimized: false,
             dark_mode: true,
         }
     }
 }
 
-/// The presets a fresh install starts with - they mirror the original
-/// QuickRes PowerShell build, including the two default shortcuts.
+/// The presets a fresh install starts with: the two sizes the original
+/// QuickRes build shipped with. Shortcuts start unset - the user picks the
+/// key combination that suits them in the window.
 pub fn default_presets() -> Vec<Preset> {
-    let preset = |id, name: &str, width, height, key: &str| Preset {
+    let preset = |id, width, height| Preset {
         id,
-        name: name.to_owned(),
         width,
         height,
         bits: DEFAULT_BITS,
-        modifier: "Ctrl+Alt".to_owned(),
-        key: key.to_owned(),
+        modifier: "None".to_owned(),
+        key: "None".to_owned(),
     };
 
-    vec![
-        preset(1, "1920 x 1080 (Full HD)", 1920, 1080, "A"),
-        preset(2, "1440 x 1080", 1440, 1080, "S"),
-        preset(3, "1280 x 960", 1280, 960, "None"),
-        preset(4, "1080 x 1080", 1080, 1080, "None"),
-        preset(5, "1024 x 1024", 1024, 1024, "None"),
-    ]
+    vec![preset(1, 1920, 1080), preset(2, 1280, 960)]
 }
 
 /// Modifier choices offered by the UI, ordered from plain to exotic.
@@ -174,10 +167,6 @@ impl Settings {
             if preset.bits == 0 {
                 preset.bits = DEFAULT_BITS;
             }
-            if preset.name.trim().is_empty() {
-                preset.name = preset.size_label();
-            }
-            preset.name = preset.name.trim().to_owned();
             if !modifiers.contains(&preset.modifier.as_str()) {
                 preset.modifier = "None".to_owned();
             }
@@ -287,7 +276,8 @@ fn legacy_settings_path() -> Option<PathBuf> {
     exe_dir().map(|dir| dir.join("settings.json"))
 }
 
-/// The PowerShell build stored `{ "1920 1080 32": { Modifier, Key, Name } }`.
+/// The PowerShell build stored `{ "1920 1080 32": { Modifier, Key, Name } }`;
+/// the display name is ignored, sizes and shortcuts are kept.
 #[derive(Debug, Deserialize)]
 struct LegacyShortcut {
     #[serde(default)]
@@ -296,9 +286,6 @@ struct LegacyShortcut {
     #[serde(default)]
     #[serde(alias = "Key")]
     key: Option<String>,
-    #[serde(default)]
-    #[serde(alias = "Name")]
-    name: Option<String>,
 }
 
 fn import_legacy(path: &Path) -> Result<Vec<Preset>, String> {
@@ -307,7 +294,6 @@ fn import_legacy(path: &Path) -> Result<Vec<Preset>, String> {
     let raw: BTreeMap<String, LegacyShortcut> = serde_json::from_str(&text)
         .map_err(|e| format!("legacy settings could not be parsed ({e})"))?;
 
-    let defaults = default_presets();
     let mut presets = Vec::new();
     for (size, shortcut) in raw {
         let mut parts = size.split_whitespace();
@@ -323,26 +309,14 @@ fn import_legacy(path: &Path) -> Result<Vec<Preset>, String> {
             .and_then(|v| v.parse::<u32>().ok())
             .unwrap_or(DEFAULT_BITS);
 
-        let known = defaults
-            .iter()
-            .find(|p| p.width == width && p.height == height && p.bits == bits);
         presets.push(Preset {
             id: presets.len() as u32 + 1,
-            name: shortcut
-                .name
-                .filter(|n| !n.trim().is_empty())
-                .unwrap_or_else(|| format!("{width} x {height}")),
             width,
             height,
             bits,
             modifier: shortcut.modifier.unwrap_or_else(|| "None".to_owned()),
             key: shortcut.key.unwrap_or_else(|| "None".to_owned()),
         });
-        if let Some(known) = known {
-            if let Some(last) = presets.last_mut() {
-                last.bits = known.bits;
-            }
-        }
     }
 
     if presets.is_empty() {
@@ -363,7 +337,7 @@ mod tests {
     }
 
     #[test]
-    fn defaults_have_unique_ids_and_valid_shortcuts() {
+    fn defaults_are_two_sizes_without_shortcuts() {
         let mut settings = Settings::default();
         settings.normalize();
         let mut ids: Vec<u32> = settings.presets.iter().map(|p| p.id).collect();
@@ -371,7 +345,14 @@ mod tests {
         ids.dedup();
         assert_eq!(ids.len(), settings.presets.len());
         assert_eq!(settings.duplicate_shortcuts().len(), 0);
-        assert_eq!(settings.presets[0].shortcut_label(), "Ctrl+Alt+A");
+
+        let sizes: Vec<(u32, u32)> = settings
+            .presets
+            .iter()
+            .map(|p| (p.width, p.height))
+            .collect();
+        assert_eq!(sizes, vec![(1920, 1080), (1280, 960)]);
+        assert!(settings.presets.iter().all(|p| !p.has_hotkey()));
     }
 
     #[test]
@@ -380,7 +361,6 @@ mod tests {
             presets: vec![
                 Preset {
                     id: 0,
-                    name: "   ".to_owned(),
                     width: 10,
                     height: 10,
                     bits: 0,
@@ -389,7 +369,6 @@ mod tests {
                 },
                 Preset {
                     id: 0,
-                    name: "second".to_owned(),
                     width: 1920,
                     height: 1080,
                     bits: 32,
@@ -403,7 +382,7 @@ mod tests {
 
         assert_eq!(settings.presets[0].id, 1);
         assert_eq!(settings.presets[1].id, 2);
-        assert_eq!(settings.presets[0].name, "320 x 200");
+        assert_eq!(settings.presets[0].size_label(), "320 x 200");
         assert_eq!(settings.presets[0].modifier, "None");
         assert_eq!(settings.presets[0].key, "None");
         assert_eq!(settings.presets[0].bits, 32);
@@ -433,6 +412,58 @@ mod tests {
         let (loaded, warnings) = Settings::load(&path);
         assert_eq!(loaded.presets.len(), default_presets().len());
         assert_eq!(warnings.len(), 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn legacy_file_is_imported_without_names() {
+        let dir = temp_dir("legacy");
+        let path = dir.join("settings.json");
+        fs::write(
+            &path,
+            r#"{
+                "1280 960 32": { "Modifier": "Ctrl+Alt", "Key": "None", "Name": "1280 x 960" },
+                "1920 1080 32": { "Modifier": "Ctrl+Alt", "Key": "A", "Name": "Full HD" }
+            }"#,
+        )
+        .unwrap();
+
+        let presets = import_legacy(&path).unwrap();
+        assert_eq!(presets.len(), 2);
+        let full_hd = presets
+            .iter()
+            .find(|preset| preset.width == 1920)
+            .expect("1920 preset");
+        assert_eq!(full_hd.size_label(), "1920 x 1080");
+        assert_eq!(full_hd.shortcut_label(), "Ctrl+Alt+A");
+        let small = presets
+            .iter()
+            .find(|preset| preset.width == 1280)
+            .expect("1280 preset");
+        assert!(!small.has_hotkey());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn settings_files_with_preset_names_still_load() {
+        let dir = temp_dir("oldnames");
+        let path = dir.join("settings.json");
+        fs::write(
+            &path,
+            r#"{
+                "version": 1,
+                "presets": [
+                    { "id": 1, "name": "Old name", "width": 1920, "height": 1080,
+                      "bits": 32, "modifier": "Ctrl+Alt", "key": "A" }
+                ]
+            }"#,
+        )
+        .unwrap();
+
+        let (loaded, warnings) = Settings::load(&path);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(loaded.presets.len(), 1);
+        assert_eq!(loaded.presets[0].shortcut_label(), "Ctrl+Alt+A");
         let _ = fs::remove_dir_all(&dir);
     }
 }

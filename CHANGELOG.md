@@ -1,40 +1,46 @@
 # Changelog
 
-Mọi thay đổi đáng chú ý của QuickRes được ghi ở đây. Định dạng theo
-[Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), phiên bản theo
-[Semantic Versioning](https://semver.org/lang/vi/).
+All notable changes to QuickRes are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/).
 
 ## [1.0.0] - 2026-11-15
 
-### Thêm mới
+### Added
 
-- Viết lại toàn bộ bằng Rust: một file `quickres.exe` duy nhất, không cần Node, PowerShell hay
-  `nircmd.exe`.
-- Giao diện egui: bảng preset, chọn độ phân giải từ danh sách mà driver báo là hỗ trợ, đổi tên, xoá,
-  thêm preset cho độ phân giải đang dùng.
-- Phím tắt toàn cục cấu hình được (`Ctrl`/`Alt`/`Shift`/`Win` + `A`–`Z`, `0`–`9`, `F1`–`F24`), có
-  báo cáo tổ hợp bị chương trình khác chiếm.
-- Icon khay với menu: đổi nhanh độ phân giải, bật/tắt màn hình, mở app, bật/tắt tự khởi động, thoát.
-- Bật/tắt màn hình Plug and Play qua SetupAPI + cfgmgr32; app tự chạy lại với quyền quản trị (UAC).
-- Chỉ một bản chạy (named mutex), lần mở thứ hai sẽ đánh thức cửa sổ đang chạy.
-- Cấu hình trong `%APPDATA%\QuickRes\settings.json`, ghi nguyên tử, tự sửa giá trị sai và tự nhập
-  preset từ bản PowerShell cũ.
-- Tự khởi động cùng Windows qua `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
-- Giao diện sáng/tối, khởi động thu nhỏ, nút ẩn xuống khay.
-- Ghi chú lỗi của tiến trình con quyền quản trị vào `%TEMP%\QuickRes-helper.log`.
-- GitHub Actions: build, clippy, test và đóng gói artifact trên `windows-latest`.
+- Full Rust rewrite: a single `quickres.exe`, no Node, no PowerShell, no `nircmd.exe`.
+- egui window with the preset table, a resolution picker fed by the modes the driver advertises, and
+  a button that adds the resolution currently in use.
+- Global hotkeys per preset (`Ctrl`/`Alt`/`Shift`/`Win` plus `A`–`Z`, `0`–`9`, `F1`–`F24`), with
+  the combinations another program owns flagged in the table.
+- Tray icon and menu: quick switching, monitor toggle, open the window, autostart, exit.
+- Monitor device picker fed by Plug and Play discovery — no free-text device name, so the stored
+  value can always be selected again.
+- Enable/disable a Plug and Play monitor through SetupAPI + cfgmgr32; the app relaunches itself with
+  the `runas` verb for elevation.
+- Single instance via a named mutex; a second launch wakes the running window.
+- Settings in `%APPDATA%\QuickRes\settings.json`, written atomically, repaired on load, with a
+  one-time import of the PowerShell presets.
+- Start with Windows through `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+- Start minimised, light/dark theme, hide-to-tray on close.
+- Elevated helper failures are logged to `%TEMP%\QuickRes-helper.log`.
+- GitHub Actions workflow: formatting, clippy, tests and a release build on `windows-latest`.
 
-### Thay đổi
+### Changed
 
-- Đổi độ phân giải ưu tiên giữ tần số quét hiện tại thay vì luôn chọn tần số cao nhất.
-- Bản PowerShell cũ được chuyển vào thư mục [`legacy/`](legacy/) để tham khảo.
+- Presets no longer carry a display name; the resolution and shortcut identify them.
+- Only two presets ship by default (1920 x 1080 and 1280 x 960) and none of them has a shortcut, so
+  the user picks the keys.
+- Switching a resolution keeps the current refresh rate instead of always choosing the highest one.
+- The previous PowerShell implementation moved to [`legacy/`](legacy/).
 
-### Sửa lỗi
+### Fixed
 
-- Không còn tình trạng hai bản chạy tranh nhau icon khay như bản script.
-- Cửa sổ hiện lại đầy đủ nội dung khi mở app lần thứ hai (trước đây dùng `ShowWindow` trực tiếp).
+- Two copies can no longer fight over the tray icon as the old script did.
+- Reopening the app now repaints the whole window (it previously used `ShowWindow` directly, which
+  left parts blank).
 
-## [0.x] - bản PowerShell
+## [0.x] - PowerShell build
 
-- Ứng dụng tray viết bằng PowerShell + WinForms, đổi độ phân giải qua `nircmd.exe`, phím tắt đăng ký
-  bằng `RegisterHotKey`, preset lưu trong `settings.json` cạnh script.
+- Tray app written in PowerShell + WinForms: resolution switching through `nircmd.exe`, hotkeys
+  registered with `RegisterHotKey`, presets stored in `settings.json` next to the script.

@@ -1,41 +1,43 @@
-# QuickRes — bản cũ (PowerShell / Node)
+# QuickRes — legacy build (PowerShell / Node)
 
-Thư mục này giữ lại bản gốc của QuickRes trước khi viết lại bằng Rust. Mã nguồn vẫn chạy được trên
-Windows và hữu ích khi cần đối chiếu hành vi, nhưng **bản Rust ở thư mục gốc là bản chính thức**.
+This folder keeps the original QuickRes implementation from before the Rust rewrite. It still runs on
+Windows and is useful when comparing behaviour, but **the Rust build in the repository root is the
+supported one**.
 
-## Thành phần
+## Files
 
-| File | Vai trò |
+| File | Purpose |
 | --- | --- |
-| `_tray_temp.ps1` | Toàn bộ ứng dụng: icon khay, menu, phím tắt toàn cục, đổi độ phân giải |
-| `toggle-monitor.ps1` | Bật/tắt màn hình Plug and Play, chạy với quyền quản trị |
-| `index.js` | Khởi chạy `_tray_temp.ps1` ẩn cửa sổ bằng Node |
-| `_launcher.vbs` | Khởi chạy ẩn bằng Windows Script Host (không cần Node) |
-| `run.bat` | Nhấp đúp để chạy qua `_launcher.vbs` |
-| `settings.json` | Preset + phím tắt, dạng `"<rộng> <cao> <bit>"` |
+| `_tray_temp.ps1` | The whole application: tray icon, menu, global hotkeys, resolution switching |
+| `toggle-monitor.ps1` | Enables/disables a Plug and Play monitor, needs administrator rights |
+| `index.js` | Starts `_tray_temp.ps1` hidden through Node |
+| `_launcher.vbs` | Starts it hidden through Windows Script Host (no Node needed) |
+| `run.bat` | Double-click entry point, calls `_launcher.vbs` |
+| `settings.json` | Presets and shortcuts, keyed by `"<width> <height> <bits>"` |
 
-Bản cũ cần `nircmd.exe` (NirSoft) đặt cạnh `_tray_temp.ps1`. File này không được đưa vào repo;
-tải tại <https://www.nirsoft.net/utils/nircmd.html> rồi giải nén `nircmd.exe` vào thư mục này.
-Icon dùng chung với bản mới: [`../assets/icon.ico`](../assets/icon.ico).
+The old build needs `nircmd.exe` (NirSoft) next to `_tray_temp.ps1`. That binary is not committed;
+download it from <https://www.nirsoft.net/utils/nircmd.html> and unpack `nircmd.exe` into this folder.
+The icon is shared with the new build: [`../assets/icon.ico`](../assets/icon.ico).
 
-## Chạy bản cũ
+## Running the old build
 
 ```powershell
-# cách 1: nhấp đúp run.bat
-# cách 2: chạy trực tiếp
+# option 1: double-click run.bat
+# option 2: start it directly
 powershell -STA -ExecutionPolicy Bypass -NoProfile -WindowStyle Hidden -File .\_tray_temp.ps1
 ```
 
-## Chuyển sang bản Rust
+## Moving to the Rust build
 
-Bản Rust tự đọc `settings.json` cũ **một lần** khi `%APPDATA%\QuickRes\settings.json` chưa tồn tại,
-nên bạn chỉ cần chép `settings.json` này cạnh `quickres.exe` (hoặc vào thư mục chứa exe) rồi chạy
-lần đầu. Sau đó mọi thứ được quản lý trong giao diện mới.
+The Rust app reads the old `settings.json` **once**, when `%APPDATA%\QuickRes\settings.json` does not
+exist yet. Copy this `settings.json` next to `quickres.exe` (or into the folder containing the
+executable) and start the app; sizes and shortcuts are imported, the old display names are dropped
+because presets are identified by their resolution now.
 
-## Vì sao viết lại
+## Why it was rewritten
 
-- Không còn phụ thuộc `nircmd.exe` (binary bên thứ ba) — đổi độ phân giải gọi thẳng
-  `ChangeDisplaySettingsExW`.
-- Không cần Node, không cần script ẩn cửa sổ.
-- Giao diện thật thay vì menu tray dựng bằng WinForms.
-- Cùng một file exe cho cả GUI và tiến trình con chạy với quyền quản trị.
+- No dependency on `nircmd.exe` (third-party binary) — resolution changes call
+  `ChangeDisplaySettingsExW` directly.
+- No Node and no hidden-window launcher scripts.
+- A real window instead of a WinForms tray menu.
+- One executable handles both the GUI and the elevated helper process.

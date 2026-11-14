@@ -27,6 +27,8 @@ pub struct QuickResApp {
     /// Modes supported by the primary display.
     pub modes: Vec<Mode>,
     pub current: Option<Mode>,
+    /// Monitor devices the picker offers (friendly names).
+    pub monitors: Vec<String>,
     /// `id -> registered successfully`
     pub hotkey_state: HashMap<u32, bool>,
     pub monitor: MonitorState,
@@ -63,7 +65,7 @@ impl QuickResApp {
     /// icon can be created on the thread that pumps messages.
     pub fn new(
         cc: &eframe::CreationContext<'_>,
-        settings: Settings,
+        mut settings: Settings,
         config_path: PathBuf,
         start_hidden: bool,
         warnings: Vec<String>,
@@ -96,6 +98,10 @@ impl QuickResApp {
 
         let mut hotkeys = Hotkeys::new();
         let hotkey_state = hotkeys.apply(&settings.presets);
+        let monitors = monitor::list_monitors();
+        let resolved_device = monitor::resolve_device(&settings.monitor_device, &monitors);
+        let device_changed = resolved_device != settings.monitor_device;
+        settings.monitor_device = resolved_device;
         let monitor = monitor::query(&settings.monitor_device);
         let tray = Tray::new(&settings, display::current(), &monitor);
         let tray_available = tray.is_some();
@@ -129,6 +135,7 @@ impl QuickResApp {
             config_path,
             modes: display::list(),
             current: display::current(),
+            monitors,
             hotkey_state,
             monitor,
             status,
@@ -142,7 +149,7 @@ impl QuickResApp {
             hotkeys,
             tray,
             _show_signal: show_signal,
-            save_requested: false,
+            save_requested: device_changed,
             hotkeys_requested: false,
             tray_requested: false,
             monitor_wait_until: None,
@@ -205,12 +212,12 @@ impl QuickResApp {
         let id = self.settings.next_preset_id();
         self.settings.presets.push(crate::config::Preset {
             id,
-            name: format!("{} x {}", current.width, current.height),
             width: current.width,
             height: current.height,
             bits: current.bits,
-            modifier: "Ctrl+Alt".to_owned(),
-            key: next_free_key(&self.settings).unwrap_or_else(|| "None".to_owned()),
+            // Shortcuts start unset so the user can pick a free combination.
+            modifier: "None".to_owned(),
+            key: "None".to_owned(),
         });
         self.set_status("Preset added for the current resolution.", false);
         self.settings_changed();
@@ -280,8 +287,25 @@ impl QuickResApp {
     }
 
     pub fn refresh_monitor(&mut self) {
+        self.monitors = monitor::list_monitors();
+        self.settings.monitor_device =
+            monitor::resolve_device(&self.settings.monitor_device, &self.monitors);
         self.monitor = monitor::query(&self.settings.monitor_device);
         self.next_monitor_check = Instant::now() + Duration::from_secs(20);
+        self.tray_requested = true;
+    }
+
+    /// Choose one of the detected devices; only strings from the picker reach
+    /// this, so the stored name always exists in the dropdown.
+    pub fn select_monitor(&mut self, name: String) {
+        if name == self.settings.monitor_device {
+            return;
+        }
+        self.settings.monitor_device = name;
+        self.monitor = monitor::query(&self.settings.monitor_device);
+        self.set_status("Monitor device updated.", false);
+        self.next_monitor_check = Instant::now() + Duration::from_secs(20);
+        self.request_save();
         self.tray_requested = true;
     }
 
@@ -419,23 +443,6 @@ pub fn apply_theme(ctx: &egui::Context, dark: bool) {
     } else {
         egui::Theme::Light
     });
-}
-
-/// First `Ctrl+Alt+<letter>` combination that is not used yet.
-fn next_free_key(settings: &Settings) -> Option<String> {
-    const LETTERS: &[&str] = &[
-        "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R",
-        "S", "T", "U", "V", "W", "X", "Y", "Z",
-    ];
-    LETTERS
-        .iter()
-        .find(|key| {
-            !settings
-                .presets
-                .iter()
-                .any(|preset| preset.modifier == "Ctrl+Alt" && preset.key == **key)
-        })
-        .map(|key| (*key).to_owned())
 }
 
 impl eframe::App for QuickResApp {

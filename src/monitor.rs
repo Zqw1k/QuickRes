@@ -10,8 +10,8 @@ use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
     CM_Disable_DevNode, CM_Enable_DevNode, CM_Get_DevNode_Status, CM_Locate_DevNodeW,
     SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInfo, SetupDiGetClassDevsW,
     SetupDiGetDeviceInstanceIdW, SetupDiGetDeviceRegistryPropertyW, CM_DISABLE_UI_NOT_OK,
-    CM_LOCATE_DEVNODE_NORMAL, CM_PROB_DISABLED, CR_SUCCESS, GUID_DEVCLASS_MONITOR, HDEVINFO,
-    SPDRP_FRIENDLYNAME, SP_DEVINFO_DATA,
+    CM_LOCATE_DEVNODE_NORMAL, CM_PROB_DISABLED, CR_SUCCESS, DIGCF_PRESENT, GUID_DEVCLASS_MONITOR,
+    HDEVINFO, SPDRP_FRIENDLYNAME, SP_DEVINFO_DATA,
 };
 use windows_sys::Win32::Foundation::GetLastError;
 
@@ -64,6 +64,7 @@ impl MonitorState {
 }
 
 struct Device {
+    name: String,
     instance_id: String,
     problem: u32,
     started: bool,
@@ -88,6 +89,40 @@ pub fn query(friendly_name: &str) -> MonitorState {
             _ => MonitorState::Multiple,
         },
     }
+}
+
+/// Friendly names of the monitors currently attached to this machine, for the
+/// device picker. Sorted, case-insensitively de-duplicated.
+pub fn list_monitors() -> Vec<String> {
+    let mut names: Vec<String> = match enumerate_devices() {
+        Ok(devices) => devices.into_iter().map(|device| device.name).collect(),
+        Err(_) => Vec::new(),
+    };
+    names.sort_by_key(|name| name.to_lowercase());
+    names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+    names
+}
+
+/// Keep `configured` when it is still plugged in, otherwise fall back to the
+/// built in name or the first detected device. This keeps the picker on an
+/// entry the user can actually choose.
+pub fn resolve_device(configured: &str, available: &[String]) -> String {
+    if available
+        .iter()
+        .any(|name| name.eq_ignore_ascii_case(configured))
+    {
+        return configured.to_owned();
+    }
+    if let Some(default) = available
+        .iter()
+        .find(|name| name.eq_ignore_ascii_case(DEFAULT_DEVICE))
+    {
+        return default.clone();
+    }
+    available
+        .first()
+        .cloned()
+        .unwrap_or_else(|| DEFAULT_DEVICE.to_owned())
 }
 
 /// Enable or disable the device. Requires an elevated process.
@@ -166,9 +201,20 @@ fn value_of(args: &[String], flag: &str) -> Option<String> {
 }
 
 fn find_devices(friendly_name: &str) -> Result<Vec<Device>, String> {
+    let mut devices = enumerate_devices()?;
+    devices.retain(|device| device.name.eq_ignore_ascii_case(friendly_name));
+    Ok(devices)
+}
+
+/// Every monitor device Plug and Play reports as present.
+fn enumerate_devices() -> Result<Vec<Device>, String> {
     unsafe {
-        let set: HDEVINFO =
-            SetupDiGetClassDevsW(&GUID_DEVCLASS_MONITOR, ptr::null(), ptr::null_mut(), 0);
+        let set: HDEVINFO = SetupDiGetClassDevsW(
+            &GUID_DEVCLASS_MONITOR,
+            ptr::null(),
+            ptr::null_mut(),
+            DIGCF_PRESENT,
+        );
         if set == -1 || set == 0 {
             return Err(format!(
                 "device enumeration failed (error {})",
@@ -186,9 +232,6 @@ fn find_devices(friendly_name: &str) -> Result<Vec<Device>, String> {
             let Some(name) = friendly_name_of(set, &info) else {
                 continue;
             };
-            if !name.eq_ignore_ascii_case(friendly_name) {
-                continue;
-            }
             let Some(instance_id) = instance_id_of(set, &info) else {
                 continue;
             };
@@ -206,6 +249,7 @@ fn find_devices(friendly_name: &str) -> Result<Vec<Device>, String> {
                 CM_Get_DevNode_Status(&mut status, &mut problem, node, 0);
             }
             devices.push(Device {
+                name,
                 instance_id,
                 problem: if located { problem } else { 0 },
                 started: status & DN_STARTED != 0,
@@ -256,4 +300,27 @@ unsafe fn instance_id_of(set: HDEVINFO, info: &SP_DEVINFO_DATA) -> Option<String
 fn utf16_to_string(buffer: &[u16]) -> String {
     let length = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
     String::from_utf16_lossy(&buffer[..length])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn device_resolution_prefers_configured_then_default() {
+        let available = ["Integrated Monitor".to_owned(), "DELL U2419H".to_owned()];
+        // A device that is still attached is kept as the user typed it.
+        assert_eq!(resolve_device("DELL U2419H", &available), "DELL U2419H");
+        // The built in name wins over the first entry when the saved one is gone.
+        assert_eq!(
+            resolve_device("Unplugged", &available),
+            "Integrated Monitor"
+        );
+        // Anything else is better than a name the picker cannot show.
+        assert_eq!(
+            resolve_device("Unplugged", &["DELL U2419H".to_owned()]),
+            "DELL U2419H"
+        );
+        assert_eq!(resolve_device("Unplugged", &[]), DEFAULT_DEVICE);
+    }
 }

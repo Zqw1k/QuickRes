@@ -78,11 +78,11 @@ fn presets_section(app: &mut QuickResApp, ui: &mut egui::Ui) {
         .inner_margin(egui::Margin::same(8))
         .show(ui, |ui| {
             egui::Grid::new("preset-grid")
-                .num_columns(7)
+                .num_columns(6)
                 .spacing([10.0, 8.0])
                 .striped(true)
                 .show(ui, |ui| {
-                    for header in ["Name", "Resolution", "Modifier", "Key", "Status", "", ""] {
+                    for header in ["Resolution", "Modifier", "Key", "Status", "", ""] {
                         ui.label(RichText::new(header).small().weak());
                     }
                     ui.end_row();
@@ -90,13 +90,6 @@ fn presets_section(app: &mut QuickResApp, ui: &mut egui::Ui) {
                     let hotkey_state = &app.hotkey_state;
                     let pending_remove = app.pending_remove;
                     for preset in &mut app.settings.presets {
-                        if ui
-                            .add_sized([170.0, 22.0], egui::TextEdit::singleline(&mut preset.name))
-                            .changed()
-                        {
-                            dirty = true;
-                        }
-
                         if mode_field(ui, preset, &modes) {
                             dirty = true;
                         }
@@ -293,17 +286,27 @@ fn monitor_section(app: &mut QuickResApp, ui: &mut egui::Ui) {
         .inner_margin(egui::Margin::same(8))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label("Device name");
-                let response = ui.add(
-                    egui::TextEdit::singleline(&mut app.settings.monitor_device)
-                        .desired_width(220.0),
-                );
-                if response.lost_focus() {
-                    app.settings.monitor_device = app.settings.monitor_device.trim().to_owned();
-                    app.refresh_monitor();
-                    app.request_save();
+                ui.label("Device");
+                let mut selected = app.settings.monitor_device.clone();
+                egui::ComboBox::from_id_salt("monitor-device")
+                    .selected_text(selected.clone())
+                    .width(240.0)
+                    .show_ui(ui, |ui| {
+                        if app.monitors.is_empty() {
+                            ui.label(RichText::new("no devices detected").weak().small());
+                        }
+                        for name in &app.monitors {
+                            ui.selectable_value(&mut selected, name.clone(), name);
+                        }
+                    });
+                if selected != app.settings.monitor_device {
+                    app.select_monitor(selected);
                 }
-                if ui.button("Refresh").clicked() {
+                if ui
+                    .button("Refresh")
+                    .on_hover_text("Look for monitor devices again")
+                    .clicked()
+                {
                     app.refresh_monitor();
                 }
             });
