@@ -192,7 +192,7 @@ pub fn relaunch_elevated(action: &str, device: &str) -> Result<(), String> {
         std::env::current_exe().map_err(|e| format!("could not locate the executable: {e}"))?;
     // Quote the device name: it usually contains a space.
     let params = format!("{MONITOR_FLAG} {action} {DEVICE_FLAG} \"{device}\"");
-    crate::win::shell_execute("runas", &exe, &params)
+    crate::win::shell_execute("runas", &exe, &params, false)
 }
 
 fn value_of(args: &[String], flag: &str) -> Option<String> {

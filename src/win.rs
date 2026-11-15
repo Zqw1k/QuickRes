@@ -22,7 +22,7 @@ use windows_sys::Win32::UI::HiDpi::{
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     FindWindowW, MessageBoxW, SetForegroundWindow, ShowWindow, MB_ICONERROR, MB_ICONINFORMATION,
-    MB_OK, SW_HIDE, SW_RESTORE,
+    MB_OK, SW_HIDE, SW_RESTORE, SW_SHOWNORMAL,
 };
 
 /// Window title, also used to find the running instance.
@@ -136,7 +136,10 @@ pub fn signal_running_instance() -> bool {
 }
 
 /// Run a command through the shell, e.g. `runas` for elevation.
-pub fn shell_execute(verb: &str, file: &Path, parameters: &str) -> Result<(), String> {
+///
+/// `show` decides whether the child gets a normal window or stays hidden; the
+/// elevated helper must not flash a console, Explorer must be visible.
+pub fn shell_execute(verb: &str, file: &Path, parameters: &str, show: bool) -> Result<(), String> {
     let verb_w = wide(verb);
     let file_w: Vec<u16> = file
         .as_os_str()
@@ -144,6 +147,7 @@ pub fn shell_execute(verb: &str, file: &Path, parameters: &str) -> Result<(), St
         .chain(std::iter::once(0))
         .collect();
     let params_w = wide(parameters);
+    let show_command = if show { SW_SHOWNORMAL } else { SW_HIDE };
     let result = unsafe {
         ShellExecuteW(
             ptr::null_mut(),
@@ -151,7 +155,7 @@ pub fn shell_execute(verb: &str, file: &Path, parameters: &str) -> Result<(), St
             file_w.as_ptr(),
             params_w.as_ptr(),
             ptr::null(),
-            SW_HIDE,
+            show_command,
         )
     };
     // ShellExecuteW returns a value <= 32 on failure.
@@ -165,11 +169,29 @@ pub fn shell_execute(verb: &str, file: &Path, parameters: &str) -> Result<(), St
     Ok(())
 }
 
-/// Open the folder containing `path` in Explorer.
+/// Show `path` in Explorer: the file is selected inside its folder, a folder
+/// is opened directly. Missing folders are created first, because a fresh
+/// profile has no `%APPDATA%\QuickRes` until the first save.
 pub fn reveal_in_explorer(path: &Path) -> Result<(), String> {
-    let explorer = Path::new("explorer.exe");
-    let params = format!("/select,\"{}\"", path.display());
-    shell_execute("open", explorer, &params)
+    let folder = if path.is_dir() {
+        path
+    } else {
+        path.parent().unwrap_or(path)
+    };
+    fs::create_dir_all(folder)
+        .map_err(|error| format!("the settings folder could not be created ({error})"))?;
+
+    // `explorer.exe /select,<file>` opens the parent folder with the file
+    // highlighted; a bare path opens the folder itself.
+    let parameters = if path.is_file() {
+        format!("/select,\"{}\"", path.display())
+    } else {
+        format!("\"{}\"", folder.display())
+    };
+    let explorer = std::env::var_os("WINDIR")
+        .map(|dir| Path::new(&dir).join("explorer.exe"))
+        .unwrap_or_else(|| Path::new("explorer.exe").to_path_buf());
+    shell_execute("open", &explorer, &parameters, true)
 }
 
 /// Modal message box, used for startup errors.

@@ -46,6 +46,9 @@ All notable changes to QuickRes are documented here. The format follows
 - Two copies can no longer fight over the tray icon as the old script did.
 - Reopening the app now repaints the whole window (it previously used `ShowWindow` directly, which
   left parts blank).
+- `Open folder` now actually shows up: Explorer was started with a hidden window, and a fresh profile
+  has no `%APPDATA%\QuickRes` folder to select. The folder is created on demand and `settings.json`
+  is highlighted inside it.
 
 ## [0.x] - PowerShell build
 

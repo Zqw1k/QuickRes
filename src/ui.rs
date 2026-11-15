@@ -387,11 +387,14 @@ fn startup_section(app: &mut QuickResApp, ui: &mut egui::Ui) {
                         .monospace()
                         .size(TEXT_HELPER),
                 );
-                if ui.small_button("Open folder").clicked() {
-                    if let Some(folder) = app.config_path.parent() {
-                        if let Err(error) = crate::win::reveal_in_explorer(folder) {
-                            app.set_status(error, true);
-                        }
+                if ui
+                    .small_button("Open folder")
+                    .on_hover_text("Show the settings file in Explorer")
+                    .clicked()
+                {
+                    let config_path = app.config_path.clone();
+                    if let Err(error) = crate::win::reveal_in_explorer(&config_path) {
+                        app.set_status(error, true);
                     }
                 }
             });
