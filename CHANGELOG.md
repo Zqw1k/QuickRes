@@ -32,6 +32,13 @@ All notable changes to QuickRes are documented here. The format follows
 - Only two presets ship by default (1920 x 1080 and 1280 x 960) and none of them has a shortcut, so
   the user picks the keys.
 - Switching a resolution keeps the current refresh rate instead of always choosing the highest one.
+- The monitor state, the current resolution and the tray menu are re-checked every two seconds — and
+  twice a second while an elevated change is in flight — instead of every 20 seconds, so the window
+  catches up as soon as Windows applies a change.
+- Helper text, table headers, the status column and the status bar are one size larger.
+- The executable description is now just `Display resolution switcher`, short enough for Task
+  Manager's Description column.
+- The window opens slightly shorter, so the content fills it instead of leaving a gap.
 - The previous PowerShell implementation moved to [`legacy/`](legacy/).
 
 ### Fixed

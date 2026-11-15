@@ -10,6 +10,9 @@ use crate::monitor::MonitorState;
 const COLOR_OK: Color32 = Color32::from_rgb(0x4c, 0xaf, 0x50);
 const COLOR_WARN: Color32 = Color32::from_rgb(0xff, 0xa7, 0x26);
 const COLOR_ERROR: Color32 = Color32::from_rgb(0xe5, 0x57, 0x53);
+/// Helper text and table cells: a little larger than egui's "small" style
+/// (10.0), so descriptions stay readable without competing with the body text.
+const TEXT_HELPER: f32 = 12.5;
 
 pub fn draw(app: &mut QuickResApp, ui: &mut egui::Ui) {
     egui::Panel::top("header").show(ui, |ui| header(app, ui));
@@ -64,7 +67,7 @@ fn presets_section(app: &mut QuickResApp, ui: &mut egui::Ui) {
     ui.label(
         RichText::new("Pick a resolution for each preset and give it a global shortcut.")
             .weak()
-            .small(),
+            .size(TEXT_HELPER),
     );
     ui.add_space(6.0);
 
@@ -83,7 +86,7 @@ fn presets_section(app: &mut QuickResApp, ui: &mut egui::Ui) {
                 .striped(true)
                 .show(ui, |ui| {
                     for header in ["Resolution", "Modifier", "Key", "Status", "", ""] {
-                        ui.label(RichText::new(header).small().weak());
+                        ui.label(RichText::new(header).weak().size(TEXT_HELPER));
                     }
                     ui.end_row();
 
@@ -153,7 +156,7 @@ fn presets_section(app: &mut QuickResApp, ui: &mut egui::Ui) {
             ui.label(
                 RichText::new(conflicts.join(" - "))
                     .color(COLOR_WARN)
-                    .small(),
+                    .size(TEXT_HELPER),
             );
         }
     });
@@ -249,7 +252,7 @@ fn combo(
 
 fn status_cell(ui: &mut egui::Ui, preset: &Preset, registered: Option<bool>) {
     if !preset.has_hotkey() {
-        ui.label(RichText::new("no shortcut").weak().small());
+        ui.label(RichText::new("no shortcut").weak().size(TEXT_HELPER));
         return;
     }
     match registered {
@@ -257,15 +260,19 @@ fn status_cell(ui: &mut egui::Ui, preset: &Preset, registered: Option<bool>) {
             ui.label(
                 RichText::new(preset.shortcut_label())
                     .color(COLOR_OK)
-                    .small(),
+                    .size(TEXT_HELPER),
             );
         }
         Some(false) => {
-            ui.label(RichText::new("in use").color(COLOR_WARN).small())
+            ui.label(RichText::new("in use").color(COLOR_WARN).size(TEXT_HELPER))
                 .on_hover_text("Windows refused this shortcut - another program owns it.");
         }
         None => {
-            ui.label(RichText::new(preset.shortcut_label()).weak().small());
+            ui.label(
+                RichText::new(preset.shortcut_label())
+                    .weak()
+                    .size(TEXT_HELPER),
+            );
         }
     }
 }
@@ -278,7 +285,7 @@ fn monitor_section(app: &mut QuickResApp, ui: &mut egui::Ui) {
              Windows asks for administrator rights (UAC) before it changes anything.",
         )
         .weak()
-        .small(),
+        .size(TEXT_HELPER),
     );
     ui.add_space(6.0);
 
@@ -293,7 +300,11 @@ fn monitor_section(app: &mut QuickResApp, ui: &mut egui::Ui) {
                     .width(240.0)
                     .show_ui(ui, |ui| {
                         if app.monitors.is_empty() {
-                            ui.label(RichText::new("no devices detected").weak().small());
+                            ui.label(
+                                RichText::new("no devices detected")
+                                    .weak()
+                                    .size(TEXT_HELPER),
+                            );
                         }
                         for name in &app.monitors {
                             ui.selectable_value(&mut selected, name.clone(), name);
@@ -370,11 +381,11 @@ fn startup_section(app: &mut QuickResApp, ui: &mut egui::Ui) {
 
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Settings file:").weak().small());
+                ui.label(RichText::new("Settings file:").weak().size(TEXT_HELPER));
                 ui.label(
                     RichText::new(app.config_path.display().to_string())
                         .monospace()
-                        .small(),
+                        .size(TEXT_HELPER),
                 );
                 if ui.small_button("Open folder").clicked() {
                     if let Some(folder) = app.config_path.parent() {
@@ -395,19 +406,19 @@ fn status_bar(app: &mut QuickResApp, ui: &mut egui::Ui) {
         } else {
             ui.visuals().weak_text_color()
         };
-        ui.label(RichText::new(&app.status).color(color).small());
+        ui.label(RichText::new(&app.status).color(color).size(TEXT_HELPER));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if !app.tray_available {
                 ui.label(
                     RichText::new("tray icon unavailable")
                         .color(COLOR_ERROR)
-                        .small(),
+                        .size(TEXT_HELPER),
                 );
             } else if !app.hotkeys_available() {
                 ui.label(
                     RichText::new("hotkeys unavailable")
                         .color(COLOR_ERROR)
-                        .small(),
+                        .size(TEXT_HELPER),
                 );
             }
         });

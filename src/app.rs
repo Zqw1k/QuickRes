@@ -21,6 +21,12 @@ use crate::tray::{self, Tray};
 use crate::ui;
 use crate::win;
 
+/// How often the window re-checks the display mode and the monitor state.
+/// Short enough that a change made elsewhere shows up right away.
+const POLL_INTERVAL: Duration = Duration::from_secs(2);
+/// Upper bound for waiting on an elevated monitor change.
+const MONITOR_WAIT: Duration = Duration::from_secs(20);
+
 pub struct QuickResApp {
     pub settings: Settings,
     pub config_path: PathBuf,
@@ -52,7 +58,9 @@ pub struct QuickResApp {
     save_requested: bool,
     hotkeys_requested: bool,
     tray_requested: bool,
-    monitor_wait_until: Option<Instant>,
+    /// Set while an elevated monitor change is in flight: the state we expect
+    /// and the moment we stop waiting for it.
+    monitor_wait: Option<(MonitorState, Instant)>,
     next_monitor_check: Instant,
     next_mode_check: Instant,
     menu_rx: Receiver<MenuEvent>,
@@ -152,9 +160,9 @@ impl QuickResApp {
             save_requested: device_changed,
             hotkeys_requested: false,
             tray_requested: false,
-            monitor_wait_until: None,
-            next_monitor_check: Instant::now() + Duration::from_secs(20),
-            next_mode_check: Instant::now() + Duration::from_secs(10),
+            monitor_wait: None,
+            next_monitor_check: Instant::now() + POLL_INTERVAL,
+            next_mode_check: Instant::now() + Duration::from_secs(5),
             menu_rx,
             hotkey_rx,
             tray_rx,
@@ -186,8 +194,15 @@ impl QuickResApp {
         };
         match monitor::relaunch_elevated(action, &self.settings.monitor_device) {
             Ok(()) => {
+                let expected = if action == "enable" {
+                    MonitorState::Enabled
+                } else {
+                    MonitorState::Disabled
+                };
                 self.set_status("Waiting for Windows to apply the monitor change...", false);
-                self.monitor_wait_until = Some(Instant::now() + Duration::from_millis(2_500));
+                self.monitor_wait = Some((expected, Instant::now() + MONITOR_WAIT));
+                self.next_monitor_check = Instant::now();
+                self.ctx.request_repaint();
             }
             Err(reason) => self.set_status(
                 format!("{reason}. If the UAC prompt was cancelled, nothing changed."),
@@ -291,7 +306,7 @@ impl QuickResApp {
         self.settings.monitor_device =
             monitor::resolve_device(&self.settings.monitor_device, &self.monitors);
         self.monitor = monitor::query(&self.settings.monitor_device);
-        self.next_monitor_check = Instant::now() + Duration::from_secs(20);
+        self.next_monitor_check = Instant::now() + POLL_INTERVAL;
         self.tray_requested = true;
     }
 
@@ -304,13 +319,24 @@ impl QuickResApp {
         self.settings.monitor_device = name;
         self.monitor = monitor::query(&self.settings.monitor_device);
         self.set_status("Monitor device updated.", false);
-        self.next_monitor_check = Instant::now() + Duration::from_secs(20);
+        self.next_monitor_check = Instant::now() + POLL_INTERVAL;
         self.request_save();
         self.tray_requested = true;
     }
 
     pub fn hotkeys_available(&self) -> bool {
         self.hotkeys.available()
+    }
+
+    /// How long to wait before the next background tick. While an elevated
+    /// monitor change is in flight the window looks again twice a second, so
+    /// the state and the buttons catch up as soon as Windows reports it.
+    fn repaint_interval(&self) -> Duration {
+        if self.monitor_wait.is_some() {
+            Duration::from_millis(500)
+        } else {
+            POLL_INTERVAL
+        }
     }
 
     // ------------------------------------------------------------- framework
@@ -398,28 +424,50 @@ impl QuickResApp {
             self.tray_requested = true;
         }
 
-        if let Some(deadline) = self.monitor_wait_until {
-            if Instant::now() >= deadline {
-                self.monitor_wait_until = None;
-                self.monitor = monitor::query(&self.settings.monitor_device);
-                if let Some(error) = win::take_helper_error() {
-                    self.set_status(format!("Monitor change failed: {error}"), true);
+        if let Some((expected, deadline)) = self.monitor_wait.clone() {
+            let state = monitor::query(&self.settings.monitor_device);
+            if state == expected {
+                self.monitor_wait = None;
+                self.monitor = state;
+                let verb = if expected == MonitorState::Enabled {
+                    "enabled"
+                } else {
+                    "disabled"
+                };
+                self.set_status(format!("Monitor {verb}."), false);
+                self.modes = display::list();
+                self.current = display::current();
+                self.tray_requested = true;
+            } else if Instant::now() >= deadline {
+                self.monitor_wait = None;
+                self.monitor = state;
+                self.modes = display::list();
+                self.current = display::current();
+                match win::take_helper_error() {
+                    Some(error) => self.set_status(format!("Monitor change failed: {error}"), true),
+                    None => self.set_status(
+                        "The monitor did not change. Was the UAC prompt cancelled?",
+                        true,
+                    ),
                 }
                 self.tray_requested = true;
             }
         }
 
         if Instant::now() >= self.next_monitor_check {
-            self.next_monitor_check = Instant::now() + Duration::from_secs(20);
+            self.next_monitor_check = Instant::now() + POLL_INTERVAL;
             let state = monitor::query(&self.settings.monitor_device);
             if state != self.monitor {
                 self.monitor = state;
+                // Enabling or disabling a panel changes the modes on offer.
+                self.modes = display::list();
+                self.current = display::current();
                 self.tray_requested = true;
             }
         }
 
         if Instant::now() >= self.next_mode_check {
-            self.next_mode_check = Instant::now() + Duration::from_secs(10);
+            self.next_mode_check = Instant::now() + POLL_INTERVAL;
             let current = display::current();
             if current != self.current {
                 self.current = current;
@@ -471,7 +519,7 @@ impl eframe::App for QuickResApp {
         }
         // Keep the logic ticking so the monitor / resolution state stays fresh
         // even when the window is hidden in the notification area.
-        ctx.request_repaint_after(Duration::from_secs(10));
+        ctx.request_repaint_after(self.repaint_interval());
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -485,7 +533,7 @@ impl eframe::App for QuickResApp {
         }
 
         ui::draw(self, ui);
-        ctx.request_repaint_after(Duration::from_secs(10));
+        ctx.request_repaint_after(POLL_INTERVAL);
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {

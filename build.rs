@@ -14,10 +14,8 @@ fn main() {
     let mut resource = winresource::WindowsResource::new();
     resource.set_icon("assets/icon.ico");
     resource.set("ProductName", "QuickRes");
-    resource.set(
-        "FileDescription",
-        "QuickRes - display resolution switcher with global hotkeys",
-    );
+    // Kept short: this is the "Description" column in Task Manager.
+    resource.set("FileDescription", "Display resolution switcher");
     resource.set("OriginalFilename", "quickres.exe");
     resource.set("LegalCopyright", "MIT licensed");
 

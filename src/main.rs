@@ -79,7 +79,7 @@ fn main() -> ExitCode {
         viewport: egui::ViewportBuilder::default()
             .with_title(win::WINDOW_TITLE)
             .with_app_id("QuickRes")
-            .with_inner_size([780.0, 640.0])
+            .with_inner_size([780.0, 600.0])
             .with_min_inner_size([640.0, 470.0])
             .with_icon(assets::window_icon())
             // Creating the window hidden is more reliable than hiding it on the
