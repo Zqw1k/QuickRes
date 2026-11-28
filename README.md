@@ -33,8 +33,8 @@ Download a build from the **Actions** tab (`quickres-windows-x64` artifact) and 
 it is portable, nothing to install — or build it yourself with [Rust](https://rustup.rs):
 
 ```powershell
-git clone https://github.com/your-username/quickres.git
-cd quickres
+git clone https://github.com/Zqw1k/QuickRes.git
+cd QuickRes
 cargo build --release   # target\release\quickres.exe
 ```
 
